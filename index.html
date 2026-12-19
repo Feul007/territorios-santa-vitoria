@@ -253,5 +253,41 @@ painel.append(d);
 }
 desenhar();
 </script>
+<script>
+const CHAVE_SALVAMENTO = "territorios_santa_vitoria_v1";
+function salvarAutomaticamente() {
+  try {
+    localStorage.setItem(
+      CHAVE_SALVAMENTO,
+      JSON.stringify(territorios)
+    );
+  } catch (erro) {
+    aviso("Não foi possível salvar os dados neste navegador.");
+  }
+}
+function recuperarDados() {
+  try {
+    const dados = localStorage.getItem(CHAVE_SALVAMENTO);
+    if (dados) {
+      const recuperados = JSON.parse(dados);
+      if (Array.isArray(recuperados)) {
+        territorios = recuperados;
+        selecionado = null;
+        quadra = null;
+        aviso("Territórios recuperados com sucesso!");
+      }
+    }
+  } catch (erro) {
+    aviso("Não foi possível recuperar os dados salvos.");
+  }
+}
+const desenharOriginal = desenhar;
+desenhar = function() {
+  desenharOriginal();
+  salvarAutomaticamente();
+};
+recuperarDados();
+desenhar();
+</script>
 </body>
 </html>
