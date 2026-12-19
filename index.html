@@ -32,6 +32,17 @@ button{background:white;cursor:pointer}
 <button onclick="editar()">✎ Editar</button>
 <button class="azul" onclick="salvar()">Salvar</button>
 <button onclick="cancelar()">Cancelar</button>
+<button onclick="fazerBackup()">📤 Fazer backup</button>
+<button onclick="document.getElementById('arquivoBackup').click()">
+📥 Restaurar backup
+</button>
+<input
+  type="file"
+  id="arquivoBackup"
+  accept=".json,application/json"
+  style="display:none"
+  onchange="restaurarBackup(event)"
+>
 </div>
 <svg id="mapa" viewBox="0 0 400 390">
 <defs>
@@ -288,6 +299,97 @@ desenhar = function() {
 };
 recuperarDados();
 desenhar();
+</script>
+<script>
+function fazerBackup() {
+  try {
+    const backup = {
+      aplicativo: "Territorios Santa Vitoria",
+      versao: 1,
+      dataBackup: new Date().toISOString(),
+      territorios: territorios
+    };
+    const conteudo = JSON.stringify(backup, null, 2);
+    const arquivo = new Blob(
+      [conteudo],
+      { type: "application/json" }
+    );
+    const endereco = URL.createObjectURL(arquivo);
+    const link = document.createElement("a");
+    link.href = endereco;
+    link.download = "backup-territorios.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(endereco), 1000);
+    aviso("Backup preparado para salvar.");
+  } catch (erro) {
+    aviso("Não foi possível criar o backup.");
+  }
+}
+async function restaurarBackup(event) {
+  const campo = event.target;
+  const arquivo = campo.files[0];
+  if (!arquivo) return;
+  try {
+    if (arquivo.size > 5 * 1024 * 1024) {
+      throw new Error("Arquivo muito grande.");
+    }
+    const texto = await arquivo.text();
+    const backup = JSON.parse(texto);
+    if (
+      backup.aplicativo !== "Territorios Santa Vitoria" ||
+      backup.versao !== 1 ||
+      !Array.isArray(backup.territorios)
+    ) {
+      throw new Error("Formato de backup inválido.");
+    }
+    const valido = backup.territorios.every(t =>
+      typeof t.id === "string" &&
+      Array.isArray(t.pontos) &&
+      t.pontos.length >= 3 &&
+      t.pontos.every(p =>
+        Array.isArray(p) &&
+        p.length === 2 &&
+        p.every(n => typeof n === "number" && Number.isFinite(n))
+      ) &&
+      Array.isArray(t.quadras) &&
+      t.quadras.every(q =>
+        Array.isArray(q.pontos) &&
+        q.pontos.length >= 3 &&
+        q.pontos.every(p =>
+          Array.isArray(p) &&
+          p.length === 2 &&
+          p.every(n => typeof n === "number" && Number.isFinite(n))
+        ) &&
+        typeof q.feita === "boolean"
+      )
+    );
+    if (!valido) {
+      throw new Error("Dados incompatíveis.");
+    }
+    const confirmar = confirm(
+      "A restauração substituirá todos os territórios atuais. " +
+      "Deseja continuar?"
+    );
+    if (!confirmar) return;
+    territorios = backup.territorios;
+    selecionado = null;
+    quadra = null;
+    modo = "";
+    pontos = [];
+    localStorage.setItem(
+      "territorios_santa_vitoria_v1",
+      JSON.stringify(territorios)
+    );
+    desenhar();
+    aviso("Backup restaurado com sucesso!");
+  } catch (erro) {
+    aviso("Não foi possível restaurar: " + erro.message);
+  } finally {
+    campo.value = "";
+  }
+}
 </script>
 </body>
 </html>
