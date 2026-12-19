@@ -1,2 +1,257 @@
-<h1>Aplicativo Territórios</h1>
-<p>Santa Vitória - MG</p>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Territórios - Santa Vitória</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px Arial;background:#f5f8fb;color:#263448}
+header,.painel{background:white;padding:15px}
+h2{margin:0;color:#087bd4}
+small{color:#64748b}
+button,input{padding:10px;margin:3px;border:1px solid #cbd5e1;border-radius:9px;font-size:14px}
+button{background:white;cursor:pointer}
+.azul{background:#087bd4;color:white}
+#mapa{width:100%;height:390px;background:#ede8dd;touch-action:none}
+#aviso{background:#eaf5ff;padding:12px;color:#185b8b}
+.linha{display:flex;flex-wrap:wrap;gap:5px;padding:10px;background:white}
+.item{padding:10px;border-bottom:1px solid #ddd}
+.ponto{fill:#087bd4;stroke:white;stroke-width:3;touch-action:none}
+</style>
+</head>
+<body>
+<header>
+<h2>◈ Territórios</h2>
+<small>Santa Vitória - MG</small>
+</header>
+<div class="linha">
+<input id="numero" value="005" style="width:75px">
+<button onclick="iniciar('territorio')">+ Território</button>
+<button onclick="iniciar('quadra')">+ Quadra</button>
+<button onclick="editar()">✎ Editar</button>
+<button class="azul" onclick="salvar()">Salvar</button>
+<button onclick="cancelar()">Cancelar</button>
+</div>
+<svg id="mapa" viewBox="0 0 400 390">
+<defs>
+<pattern id="ruas" width="80" height="75" patternUnits="userSpaceOnUse">
+<rect width="80" height="75" fill="#ede8dd"/>
+<rect x="9" y="9" width="62" height="57" fill="#dfd5c6"/>
+<path d="M0 0H80M0 0V75" stroke="white" stroke-width="10"/>
+</pattern>
+</defs>
+<rect width="400" height="390" fill="url(#ruas)"/>
+<g id="desenhos"></g>
+<g id="edicao"></g>
+</svg>
+<div id="aviso">Toque em + Território para começar.</div>
+<div class="painel">
+<h3>Territórios cadastrados</h3>
+<div id="lista"></div>
+<div id="quadras"></div>
+<button onclick="geral()">Mapa geral</button>
+</div>
+<script>
+const svg=document.getElementById("mapa");
+const desenhos=document.getElementById("desenhos");
+const edicao=document.getElementById("edicao");
+const cores=["#38b9cb","#b65ac2","#f18440","#6866bd","#86a65e","#f3d94d","#3aa9b3"];
+let territorios=[];
+let selecionado=null,quadra=null,modo="",pontos=[],alvo=null,arrastando=null;
+function aviso(t){
+document.getElementById("aviso").textContent=t;
+}
+function posicao(e){
+let m=svg.getScreenCTM();
+if(!m)return null;
+let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
+return [Math.max(0,Math.min(400,p.x)),Math.max(0,Math.min(390,p.y))];
+}
+function poligono(pts,cor,borda,op=.45){
+let p=document.createElementNS("http://www.w3.org/2000/svg","polygon");
+p.setAttribute("points",pts.map(x=>x.join(",")).join(" "));
+p.setAttribute("fill",cor);
+p.setAttribute("fill-opacity",op);
+p.setAttribute("stroke",borda);
+p.setAttribute("stroke-width","3");
+return p;
+}
+function atual(){
+return territorios.find(t=>t.id===selecionado);
+}
+function situacao(t){
+let n=t.quadras.filter(q=>q.feita).length;
+return n===0?"Pendente":n===t.quadras.length?"Concluído":"Em andamento";
+}
+function cor(t){
+return situacao(t)==="Pendente"?"#94a3b8":
+situacao(t)==="Concluído"?"#64b986":"#ecc64d";
+}
+function desenhar(){
+desenhos.replaceChildren();
+edicao.replaceChildren();
+territorios.forEach(t=>{
+let p=poligono(t.pontos,cor(t),"#64748b",.35);
+p.onclick=()=>{
+if(modo)return;
+selecionado=t.id;quadra=null;desenhar();
+};
+desenhos.append(p);
+if(selecionado===t.id){
+t.quadras.forEach((q,i)=>{
+let x=poligono(q.pontos,cores[i%cores.length],
+quadra===i?"#087bd4":"white",.75);
+x.onclick=e=>{
+e.stopPropagation();
+if(modo)return;
+quadra=i;desenhar();
+};
+desenhos.append(x);
+});
+}
+});
+if(pontos.length){
+let p=poligono(pontos,"#60a5fa","#087bd4",.25);
+p.style.pointerEvents="none";
+edicao.append(p);
+}
+if(modo==="editar"){
+pontos.forEach((p,i)=>{
+let c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+c.setAttribute("cx",p[0]);
+c.setAttribute("cy",p[1]);
+c.setAttribute("r",13);
+c.setAttribute("class","ponto");
+c.dataset.i=i;
+c.onpointerdown=e=>{
+e.preventDefault();
+e.stopPropagation();
+arrastando=i;
+c.setPointerCapture(e.pointerId);
+};
+c.onpointermove=e=>{
+if(arrastando!==i)return;
+let n=posicao(e);
+if(n){
+pontos[i]=n;
+let shape=edicao.querySelector("polygon");
+shape.setAttribute("points",pontos.map(x=>x.join(",")).join(" "));
+c.setAttribute("cx",n[0]);
+c.setAttribute("cy",n[1]);
+}
+};
+c.onpointerup=()=>{
+arrastando=null;
+desenhar();
+};
+edicao.append(c);
+});
+}
+mostrarLista();
+}
+svg.addEventListener("click",e=>{
+if(modo!=="territorio"&&modo!=="quadra")return;
+let p=posicao(e);
+if(p){
+pontos.push(p);
+desenhar();
+aviso(pontos.length+" pontos marcados.");
+}
+});
+function iniciar(m){
+if(m==="quadra"&&!atual()){
+aviso("Selecione um território primeiro.");
+return;
+}
+modo=m;pontos=[];quadra=null;
+desenhar();
+aviso("Toque no mapa para marcar os cantos.");
+}
+function editar(){
+let t=atual();
+if(!t){aviso("Selecione um território.");return;}
+alvo=quadra===null?t:t.quadras[quadra];
+pontos=alvo.pontos.map(p=>[...p]);
+modo="editar";
+desenhar();
+aviso("Arraste os círculos azuis e depois salve.");
+}
+function salvar(){
+if(pontos.length<3){
+aviso("Marque pelo menos três pontos.");
+return;
+}
+if(modo==="territorio"){
+let id=document.getElementById("numero").value.trim();
+if(!id||territorios.some(t=>t.id===id)){
+aviso("Informe um número novo.");
+return;
+}
+territorios.push({id,pontos:[...pontos],quadras:[]});
+selecionado=id;
+}
+else if(modo==="quadra"){
+atual().quadras.push({pontos:[...pontos],feita:false});
+}
+else if(modo==="editar"){
+alvo.pontos=[...pontos];
+}
+else return;
+modo="";pontos=[];alvo=null;
+desenhar();
+aviso("Alterações salvas neste teste.");
+}
+function cancelar(){
+modo="";pontos=[];alvo=null;
+desenhar();
+aviso("Edição cancelada.");
+}
+function geral(){
+selecionado=null;quadra=null;modo="";pontos=[];
+desenhar();
+}
+function mostrarLista(){
+let lista=document.getElementById("lista");
+let painel=document.getElementById("quadras");
+lista.replaceChildren();
+painel.replaceChildren();
+territorios.forEach(t=>{
+let b=document.createElement("button");
+b.textContent="Território "+t.id+" - "+situacao(t);
+b.onclick=()=>{
+selecionado=t.id;quadra=null;modo="";
+pontos=[];desenhar();
+};
+lista.append(b);
+});
+let t=atual();
+if(!t)return;
+let titulo=document.createElement("h3");
+titulo.textContent="Território "+t.id;
+painel.append(titulo);
+t.quadras.forEach((q,i)=>{
+let d=document.createElement("div");
+d.className="item";
+let b=document.createElement("button");
+b.textContent="Quadra "+(i+1)+(q.feita?" ✅":" ⬜");
+b.onclick=()=>{quadra=i;desenhar();};
+d.append(b);
+if(quadra===i){
+let c=document.createElement("button");
+c.className="azul";
+c.textContent=q.feita?"Desfazer":"Concluir quadra";
+c.onclick=()=>{
+q.feita=!q.feita;
+desenhar();
+aviso("Situação atualizada.");
+};
+d.append(c);
+}
+painel.append(d);
+});
+}
+desenhar();
+</script>
+</body>
+</html>
